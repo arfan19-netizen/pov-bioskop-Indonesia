@@ -1296,14 +1296,13 @@
       frameMesh.position.set(0, screenCenterY, -0.07);
       auditoriumGroup.add(frameMesh);
 
-      // Stage apron
-      const stageH = Math.max(0.8, studio.screenBottomY - 0.2);
-      const stageMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(roomW, stageH, 2.4),
-        new THREE.MeshStandardMaterial({ color: 0x0c1018, roughness: 0.88 })
+      // Sleek low cinema plinth flush under screen (leaves front walkway completely open)
+      const plinthMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(roomW, 0.28, 0.45),
+        new THREE.MeshStandardMaterial({ color: 0x0a0d14, roughness: 0.92 })
       );
-      stageMesh.position.set(0, stageH / 2, 0.9);
-      auditoriumGroup.add(stageMesh);
+      plinthMesh.position.set(0, 0.14, -0.08);
+      auditoriumGroup.add(plinthMesh);
 
       // --- Room Shell ---
       const wallMat = new THREE.MeshStandardMaterial({ color: 0x0d121c, roughness: 0.92, metalness: 0.08 });
