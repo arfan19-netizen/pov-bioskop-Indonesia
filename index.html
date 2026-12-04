@@ -1988,7 +1988,7 @@
 
         if (state.viewMode === 'pov') {
           const maxYaw = activeStudio.isScreenX ? 1.95 : 1.35;
-          state.povYawOffset = Math.max(-maxYaw, Math.min(maxYaw, state.povYawOffset - dx * 0.0045));
+          state.povYawOffset = Math.max(-maxYaw, Math.min(maxYaw, state.povYawOffset + dx * 0.0045));
           state.povPitchOffset = Math.max(-0.75, Math.min(0.85, state.povPitchOffset + dy * 0.004));
         } else {
           state.orbitTheta -= dx * 0.006;
