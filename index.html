@@ -1,0 +1,2176 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulasi 3D & POV Kursi Bioskop Indonesia — XXI, CGV & Cinépolis</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #070a0f;
+      color: #f1f5f9;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #canvas-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    #canvas-container:active { cursor: grabbing; }
+
+    .thin-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .thin-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    .thin-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+
+    .seat-btn {
+      border-radius: 2px;
+      font-size: 6px;
+      font-weight: 700;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+      cursor: pointer;
+      border: 1px solid rgba(255,255,255,0.12);
+      padding: 0;
+      flex-shrink: 0;
+    }
+    .seat-btn:hover {
+      transform: scale(1.26);
+      z-index: 10;
+      filter: brightness(1.2);
+    }
+    .seat-selected {
+      background: #2563eb !important;
+      color: #ffffff !important;
+      transform: scale(1.22);
+      box-shadow: 0 0 0 2px #93c5fd, 0 0 10px rgba(59, 130, 246, 0.9);
+      z-index: 12;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(148, 163, 184, 0.25);
+      height: 4px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #3b82f6;
+      border: 2px solid #dbeafe;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden bg-[#070a0f]">
+
+  <!-- TOP HEADER BAR -->
+  <header class="z-30 flex items-center justify-between gap-2 px-3 py-2 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 shrink-0">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div id="brand-icon-box" class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shadow-lg shrink-0">
+        <i data-lucide="film" class="w-4 h-4 text-white"></i>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 id="header-title" class="text-xs sm:text-sm font-bold tracking-tight text-white truncate">Cinépolis — Macro XE 2D Atmos Infinity</h1>
+          <span id="header-screen-badge" class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">20.4×11.0m</span>
+        </div>
+        <p id="header-sub" class="text-[10px] sm:text-[11px] text-slate-400 truncate">Simulasi 3D & POV Kursi Bioskop Indonesia • Doomsday</p>
+      </div>
+    </div>
+
+    <!-- Primary Controls -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <div class="flex bg-slate-900 p-0.5 rounded-lg border border-slate-700/80">
+        <button id="btn-mode-pov" type="button" class="px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all bg-blue-600 text-white shadow">
+          POV Kursi
+        </button>
+        <button id="btn-mode-orbit" type="button" class="px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all text-slate-300 hover:text-white">
+          Denah 3D
+        </button>
+      </div>
+
+      <select id="select-screen-mode" aria-label="Format Layar" class="hidden md:block bg-slate-900 text-slate-200 text-[11px] font-medium px-2 py-1.5 rounded-lg border border-slate-700/80 outline-none focus:border-emerald-500 cursor-pointer">
+        <option value="infinity">Full Screen (1.85 / 1.90:1)</option>
+        <option value="scope">Scope 2.39:1 (Letterbox)</option>
+        <option value="grid">Grid Kalibrasi FOV</option>
+      </select>
+
+      <button id="btn-lights" type="button" title="Ubah Pencahayaan Studio (L)" class="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-[11px] font-medium text-slate-200 transition">
+        <i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-400"></i>
+        <span id="lights-label" class="hidden sm:inline">Gelap</span>
+      </button>
+
+      <button id="btn-toggle-panel" type="button" title="Buka/Tutup Panel Denah" class="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-[11px] font-medium text-slate-200 transition">
+        <i data-lucide="layout-grid" class="w-3.5 h-3.5 text-blue-400"></i>
+        <span class="hidden sm:inline">Studio & Denah</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="relative flex-1 flex overflow-hidden">
+
+    <!-- 3D VIEWPORT -->
+    <main class="relative flex-1 h-full overflow-hidden bg-[#05070b]">
+      <div id="canvas-container"></div>
+
+      <!-- Floating Top-Left Seat Pill -->
+      <div class="pointer-events-none absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2">
+        <div class="pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-md border border-slate-700/70 shadow-xl">
+          <div class="flex items-center gap-1.5">
+            <span id="hud-seat-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+            <span id="hud-seat-id" class="text-sm font-extrabold text-white tracking-wide">F13</span>
+          </div>
+          <span class="text-slate-600">|</span>
+          <span id="hud-seat-type" class="text-[11px] font-semibold text-amber-300">VIP • Tersedia</span>
+          <span class="text-slate-600 hidden sm:inline">|</span>
+          <span id="hud-verdict" class="hidden sm:inline text-[11px] font-semibold text-emerald-400">Sweet Spot</span>
+        </div>
+
+        <select id="hud-quick-studio" aria-label="Pilih Bioskop Cepat" class="pointer-events-auto px-2.5 py-1.5 rounded-xl bg-slate-950/85 hover:bg-slate-900 backdrop-blur-md border border-emerald-500/45 text-[11px] font-bold text-emerald-200 shadow-lg outline-none cursor-pointer">
+          <optgroup label="Cinépolis (6 Tipe)">
+            <option value="cinepolis_macroxe">Cinépolis — Macro XE (20.4×11m)</option>
+            <option value="cinepolis_regular">Cinépolis — Regular 2D</option>
+            <option value="cinepolis_vip">Cinépolis — VIP Recliner</option>
+            <option value="cinepolis_luxe">Cinépolis — Luxe</option>
+            <option value="cinepolis_jomo">Cinépolis — JOMO (Beanie)</option>
+            <option value="cinepolis_junior">Cinépolis — Junior</option>
+          </optgroup>
+          <optgroup label="Cinema XXI (4 Tipe)">
+            <option value="xxi_imax">Cinema XXI — IMAX (22×16m)</option>
+            <option value="xxi_atmos">Cinema XXI — Dolby Atmos</option>
+            <option value="xxi_deluxe">Cinema XXI — Deluxe (Reguler)</option>
+            <option value="xxi_premiere">Cinema XXI — The Premiere</option>
+          </optgroup>
+          <optgroup label="CGV Cinemas (8 Tipe)">
+            <option value="cgv_spherex">CGV — SphereX (26×14m)</option>
+            <option value="cgv_starium">CGV — Starium (19.5×8.1m)</option>
+            <option value="cgv_screenx">CGV — ScreenX 270°</option>
+            <option value="cgv_4dx">CGV — 4DX (Motion Seats)</option>
+            <option value="cgv_regular">CGV — Regular 2D</option>
+            <option value="cgv_velvet">CGV — Velvet Class (Sofa Bed)</option>
+            <option value="cgv_gold">CGV — Gold Class</option>
+            <option value="cgv_satin">CGV — Satin Class</option>
+          </optgroup>
+        </select>
+
+        <button id="btn-reset-cam" type="button" class="pointer-events-auto flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-950/80 hover:bg-slate-900 backdrop-blur-md border border-slate-700/70 text-[11px] font-medium text-slate-200 shadow-lg transition">
+          <i data-lucide="crosshair" class="w-3.5 h-3.5 text-blue-400"></i>
+          <span>Fokus Layar</span>
+        </button>
+
+        <span id="hud-special-tag" class="hidden pointer-events-none px-2.5 py-1 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-[11px] font-bold text-cyan-200 backdrop-blur-md">
+          270° ScreenX Aktif
+        </span>
+      </div>
+
+      <!-- Floating Bottom-Left Camera Hints & FOV -->
+      <div class="absolute bottom-3 left-3 right-3 sm:right-auto z-20 flex flex-wrap items-center justify-between sm:justify-start gap-2 pointer-events-none">
+        <div class="pointer-events-auto flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-md border border-slate-800/80 text-[11px] text-slate-300 shadow-lg">
+          <span class="font-medium text-slate-400">FOV Mata</span>
+          <input id="slider-fov" type="range" min="45" max="88" value="65" class="w-20 sm:w-24" />
+          <span id="fov-value" class="font-bold text-white w-7 text-right">65°</span>
+        </div>
+        <div id="cam-hint" class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950/70 backdrop-blur-md border border-slate-800/70 text-[11px] text-slate-400">
+          <i data-lucide="move" class="w-3.5 h-3.5 text-slate-500"></i>
+          <span>Seret untuk menoleh • Panah <kbd class="px-1 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px]">↑↓←→</kbd> pindah kursi</span>
+        </div>
+      </div>
+
+      <!-- 3D Hover Tooltip (Orbit Mode) -->
+      <div id="hover-tooltip" class="hidden pointer-events-none fixed z-50 px-2.5 py-1 rounded-lg bg-slate-950/95 border border-slate-700 text-xs font-semibold text-white shadow-xl"></div>
+    </main>
+
+    <!-- RIGHT SIDEBAR: CHAIN/STUDIO PICKER + TELEMETRY + 2D MAP -->
+    <aside id="side-panel" class="z-30 fixed inset-y-0 right-0 top-[53px] lg:static lg:top-0 w-full sm:w-[440px] xl:w-[480px] bg-slate-950/95 lg:bg-slate-950 border-l border-slate-800/90 flex flex-col overflow-hidden transition-transform duration-200 ease-out translate-x-0">
+      <div class="flex-1 overflow-y-auto thin-scroll p-3.5 space-y-3">
+
+        <!-- CINEMA CHAIN & STUDIO TYPE SELECTOR -->
+        <section class="rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Pilih Bioskop & Tipe Studio</h2>
+            <span class="text-[10px] text-slate-400">18 Tipe Resmi Indonesia</span>
+          </div>
+
+          <!-- 3 Chain Tabs -->
+          <div class="grid grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800">
+            <button type="button" data-chain="cinepolis" class="chain-tab py-1.5 rounded-md text-xs font-bold transition-all bg-blue-600 text-white shadow">Cinépolis (6)</button>
+            <button type="button" data-chain="xxi" class="chain-tab py-1.5 rounded-md text-xs font-bold transition-all text-slate-400 hover:text-white">Cinema XXI (4)</button>
+            <button type="button" data-chain="cgv" class="chain-tab py-1.5 rounded-md text-xs font-bold transition-all text-slate-400 hover:text-white">CGV (8)</button>
+          </div>
+
+          <!-- Studio Type Pills (dynamically rendered per chain) -->
+          <div id="studio-pills" class="flex flex-wrap gap-1.5"></div>
+        </section>
+
+        <!-- Mobile Screen Format Selector -->
+        <div class="md:hidden flex items-center justify-between gap-2 bg-slate-900/80 p-2 rounded-xl border border-slate-800">
+          <span class="text-[11px] font-medium text-slate-400">Format Layar</span>
+          <select id="select-screen-mode-mobile" aria-label="Format Layar Mobile" class="bg-slate-950 text-slate-200 text-[11px] font-medium px-2 py-1 rounded-lg border border-slate-700 outline-none">
+            <option value="infinity">Full Screen (1.85 / 1.90:1)</option>
+            <option value="scope">Scope 2.39:1 (Letterbox)</option>
+            <option value="grid">Grid Kalibrasi FOV</option>
+          </select>
+        </div>
+
+        <!-- TELEMETRY CARD -->
+        <section class="rounded-xl bg-slate-900/85 border border-slate-800 p-3 space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-lg font-extrabold text-white" id="panel-seat-id">Kursi F13</span>
+                <span id="panel-seat-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">VIP • Tersedia</span>
+              </div>
+              <p id="panel-seat-desc" class="text-[11px] text-slate-400 mt-0.5"></p>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Skor POV</div>
+              <div id="panel-score" class="text-xl font-extrabold text-emerald-400 leading-tight">99<span class="text-xs text-slate-500 font-semibold">/100</span></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1.5 pt-0.5">
+            <div class="rounded-lg bg-slate-950/90 border border-slate-800/80 p-2 text-center">
+              <div class="text-[10px] text-slate-400">Jarak Layar</div>
+              <div id="metric-dist" class="text-xs font-bold text-white mt-0.5">15.4 m</div>
+            </div>
+            <div class="rounded-lg bg-slate-950/90 border border-slate-800/80 p-2 text-center">
+              <div class="text-[10px] text-slate-400">HFOV Layar</div>
+              <div id="metric-hfov" class="text-xs font-bold text-emerald-300 mt-0.5">68°</div>
+            </div>
+            <div class="rounded-lg bg-slate-950/90 border border-slate-800/80 p-2 text-center">
+              <div class="text-[10px] text-slate-400">Dongak Leher</div>
+              <div id="metric-tilt" class="text-xs font-bold text-amber-300 mt-0.5">+12°</div>
+            </div>
+            <div class="rounded-lg bg-slate-950/90 border border-slate-800/80 p-2 text-center">
+              <div class="text-[10px] text-slate-400">Offset Tengah</div>
+              <div id="metric-offset" class="text-xs font-bold text-sky-300 mt-0.5">0° Tengah</div>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-[10px] text-slate-400">
+              <span id="metric-screen-label">Evaluasi Ergonomi (Layar 20.4m × 11.0m)</span>
+              <span id="metric-vfov" class="text-slate-300 font-medium">VFOV: 39°</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div id="score-bar" class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300" style="width: 99%"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- QUICK PRESET SEATS (Dynamically updated per studio) -->
+        <section class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Lompat Cepat</h2>
+            <span id="seat-count-hint" class="text-[10px] text-slate-500">Semua 330 kursi tersedia</span>
+          </div>
+          <div id="quick-jump-container" class="flex flex-wrap gap-1.5"></div>
+        </section>
+
+        <!-- INTERACTIVE 2D SEATING MAP -->
+        <section class="rounded-xl bg-slate-900/75 border border-slate-800 p-3">
+          <div class="flex items-center justify-between mb-2 gap-2">
+            <h2 id="map-title" class="text-xs font-bold text-white truncate">Denah Kursi Studio</h2>
+            <div id="map-legend" class="flex items-center gap-2 text-[10px] text-slate-400 shrink-0"></div>
+          </div>
+
+          <div class="overflow-x-auto thin-scroll pb-2 flex justify-center">
+            <div id="seat-map-2d" class="flex flex-col items-center gap-[2px] min-w-max"></div>
+          </div>
+
+          <div class="mt-2 pt-1 flex flex-col items-center">
+            <svg id="screen-curve-svg" viewBox="0 0 360 22" class="w-full max-w-[340px] h-5 overflow-visible">
+              <path id="screen-curve-path" d="M 10 4 Q 180 22 350 4" fill="none" stroke="#64748b" stroke-width="3.5" stroke-linecap="round" />
+            </svg>
+            <span id="map-screen-caption" class="text-[10px] font-bold tracking-[0.14em] text-slate-400 -mt-1">LAYAR BIOSKOP • 20.4m × 11.0m</span>
+          </div>
+        </section>
+
+        <!-- STUDIO SPECS FOOTNOTE -->
+        <section class="rounded-xl bg-slate-900/45 border border-slate-800/70 p-2.5 text-[11px] text-slate-400 space-y-1">
+          <div class="flex items-center gap-1.5 text-slate-300 font-semibold">
+            <i data-lucide="info" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <span id="spec-title">Spesifikasi Studio</span>
+          </div>
+          <p id="spec-body" class="leading-relaxed"></p>
+        </section>
+
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. HELPER TO GENERATE UNIFORM ROW PATTERNS
+    // =========================================================================
+    const ROW_LETTERS = ['A','B','C','D','E','F','G','H','J','K','L','M','N','P','Q'];
+
+    function makeGridRows(numRows, blocks, specialMap = {}) {
+      // blocks: e.g. [3, 12, 3] -> 'VVV|VVVVVVVVVVVV|VVV'
+      const rows = [];
+      for (let r = 0; r < numRows; r++) {
+        const letter = ROW_LETTERS[r];
+        const parts = blocks.map((count, bIdx) => {
+          let str = '';
+          for (let i = 0; i < count; i++) {
+            const key = `${letter}:${bIdx}:${i}`;
+            if (specialMap[key]) str += specialMap[key];
+            else if (specialMap[`row:${letter}`]) str += specialMap[`row:${letter}`];
+            else str += 'V';
+          }
+          return str;
+        });
+        rows.push({ row: letter, pattern: parts.join('|') });
+      }
+      return rows;
+    }
+
+    // Exact 330-seat Cinépolis Senayan Park Macro XE layout (all available)
+    const CINEPOLIS_SPARK_ROWS = [
+      { row: 'A', pattern: '...VVV|VVVVVVVVVVVVVVVVVVVV|VVV...' },
+      { row: 'B', pattern: '...VVV|VVVVVVVVVVVVVVVVVVVV|VVV...' },
+      { row: 'C', pattern: '...VVV|MVVVVVVVVVVVVVVVVVMV|VVV...' },
+      { row: 'D', pattern: '...VVV|MVVVVVVVVVVVVVVVVVVV|VVV...' },
+      { row: 'E', pattern: '...VVV|VVVVVVVVVVVVVVVVVVVV|VVV...' },
+      { row: 'F', pattern: '...VVV|VVVVVVVVVVVVVVVVVVVV|VVV...' },
+      { row: 'G', pattern: '...VVV|VVVVVVVVVVVVVVVVVVVV|VVV...' },
+      { row: 'H', pattern: '...VVV|VVVVVVVVVVVVVVVVVVVV|VVV...' },
+      { row: 'J', pattern: '...VVV|VVVVVVVVVVVVVVVVVVVV|VVV...' },
+      { row: 'K', pattern: 'VVVVVV|VVVVVVVVVVVVVVVVVVVV|VVVVVV' },
+      { row: 'L', pattern: 'VVVVVV|VVVVVVVVVVVVVVVVVVVV|VVVVVV' },
+      { row: 'M', pattern: 'VVVVVV|VVVVVVVVVVVVVVVVVVVV|VVVVVV' }
+    ];
+
+    // =========================================================================
+    // 2. ALL 18 INDONESIAN CINEMA STUDIO PRESETS (XXI, CGV, CINÉPOLIS)
+    // =========================================================================
+    const STUDIOS = {
+      // -------------------- CINÉPOLIS (6) --------------------
+      cinepolis_macroxe: {
+        id: 'cinepolis_macroxe',
+        chain: 'cinepolis',
+        chainName: 'Cinépolis',
+        name: 'Macro XE 2D Atmos Infinity',
+        shortName: 'Macro XE',
+        badgeText: '20.4×11.0m • Atmos',
+        accentHex: '#10b981',
+        screenW: 20.4,
+        screenH: 11.0,
+        screenBottomY: 2.1,
+        curveDepth: 0.95,
+        seatStyle: 'vip_standard',
+        primarySeatColor: 0xb78529,
+        primarySeatHex: '#b78529',
+        primaryLabel: 'VIP',
+        specialType: { code: 'M', label: 'Magnify', color: 0x1e6b34, hex: '#1e6b34' },
+        seatPitchX: 0.63,
+        aisleExtra: 1.15,
+        rowPitchZ: 1.48,
+        frontRowZ: 6.2,
+        tierRiseY: 0.52,
+        eyeHeight: 1.18,
+        hasAtmos: true,
+        isScreenX: false,
+        rows: CINEPOLIS_SPARK_ROWS,
+        specDesc: 'Studio flagship Cinépolis Senayan Park (SPARK) dengan layar lengkung 20,4 m × 11 m (rasio flat 1.85:1), proyektor laser, tata suara Dolby Atmos, serta 330 kursi persis denah referensi termasuk kursi Magnify di C4, D4, dan C22.'
+      },
+      cinepolis_regular: {
+        id: 'cinepolis_regular',
+        chain: 'cinepolis',
+        chainName: 'Cinépolis',
+        name: 'Regular 2D',
+        shortName: 'Regular 2D',
+        badgeText: '14.0×6.5m • 7.1',
+        accentHex: '#3b82f6',
+        screenW: 14.0,
+        screenH: 6.5,
+        screenBottomY: 1.9,
+        curveDepth: 0.25,
+        seatStyle: 'standard',
+        primarySeatColor: 0x1d4ed8,
+        primarySeatHex: '#1d4ed8',
+        primaryLabel: 'Regular',
+        specialType: { code: 'S', label: 'Couple', color: 0x9333ea, hex: '#9333ea' },
+        seatPitchX: 0.58,
+        aisleExtra: 1.05,
+        rowPitchZ: 1.18,
+        frontRowZ: 4.8,
+        tierRiseY: 0.38,
+        eyeHeight: 1.14,
+        hasAtmos: false,
+        isScreenX: false,
+        rows: makeGridRows(12, [3, 12, 3], { 'row:A': 'S' }),
+        specDesc: 'Studio standar Cinépolis dengan layar lebar ~14 m × 6,5 m, audio Dolby Digital 7.1, 216 kursi ergonomis, dan deretan Couple Seat bersekat pada baris teratas (A).'
+      },
+      cinepolis_vip: {
+        id: 'cinepolis_vip',
+        chain: 'cinepolis',
+        chainName: 'Cinépolis',
+        name: 'VIP Recliner',
+        shortName: 'VIP',
+        badgeText: '12.5×6.0m • Recliner',
+        accentHex: '#d97706',
+        screenW: 12.5,
+        screenH: 6.0,
+        screenBottomY: 1.8,
+        curveDepth: 0.2,
+        seatStyle: 'recliner',
+        primarySeatColor: 0x92400e,
+        primarySeatHex: '#b45309',
+        primaryLabel: 'VIP Sofa',
+        seatPitchX: 1.05,
+        aisleExtra: 1.25,
+        rowPitchZ: 2.15,
+        frontRowZ: 5.2,
+        tierRiseY: 0.48,
+        eyeHeight: 1.08,
+        hasAtmos: false,
+        isScreenX: false,
+        rows: makeGridRows(5, [2, 4, 2]),
+        specDesc: 'Studio eksklusif Cinépolis VIP berkapasitas 40 sofa kulit elektrik yang bisa direbahkan penuh, jarak antarbaris super lega (~2,15 m), meja lipat, serta layanan pesan makanan langsung ke kursi.'
+      },
+      cinepolis_luxe: {
+        id: 'cinepolis_luxe',
+        chain: 'cinepolis',
+        chainName: 'Cinépolis',
+        name: 'Luxe',
+        shortName: 'Luxe',
+        badgeText: '13.5×6.4m • Sofa USB',
+        accentHex: '#a855f7',
+        screenW: 13.5,
+        screenH: 6.4,
+        screenBottomY: 1.85,
+        curveDepth: 0.2,
+        seatStyle: 'recliner',
+        primarySeatColor: 0x334155,
+        primarySeatHex: '#475569',
+        primaryLabel: 'Luxe',
+        seatPitchX: 0.88,
+        aisleExtra: 1.15,
+        rowPitchZ: 1.75,
+        frontRowZ: 5.0,
+        tierRiseY: 0.44,
+        eyeHeight: 1.12,
+        hasAtmos: false,
+        isScreenX: false,
+        rows: makeGridRows(6, [2, 8, 2]),
+        specDesc: 'Studio kelas menengah Cinépolis Luxe (Pluit Village & Malang Town Square) dengan 72 sofa kulit hitam empuk, tombol recline elektrik, dan port USB di tiap kursi.'
+      },
+      cinepolis_jomo: {
+        id: 'cinepolis_jomo',
+        chain: 'cinepolis',
+        chainName: 'Cinépolis',
+        name: 'JOMO (Beanie Seats)',
+        shortName: 'JOMO',
+        badgeText: '12.0×5.8m • Beanie',
+        accentHex: '#ec4899',
+        screenW: 12.0,
+        screenH: 5.8,
+        screenBottomY: 1.65,
+        curveDepth: 0.15,
+        seatStyle: 'beanie',
+        primarySeatColor: 0xbe185d,
+        primarySeatHex: '#db2777',
+        primaryLabel: 'Beanie',
+        seatPitchX: 1.02,
+        aisleExtra: 1.15,
+        rowPitchZ: 1.95,
+        frontRowZ: 4.9,
+        tierRiseY: 0.42,
+        eyeHeight: 0.96,
+        hasAtmos: false,
+        isScreenX: false,
+        rows: makeGridRows(6, [2, 4, 2]),
+        specDesc: 'Studio Cinépolis JOMO (Joy-of-Missing-Out) pertama di Indonesia dengan 48 kursi beanie empuk memanjang sehingga penonton bisa berselonjor kaki dengan santai.'
+      },
+      cinepolis_junior: {
+        id: 'cinepolis_junior',
+        chain: 'cinepolis',
+        chainName: 'Cinépolis',
+        name: 'Junior (Kids & Family)',
+        shortName: 'Junior',
+        badgeText: '11.5×5.5m • Family',
+        accentHex: '#f59e0b',
+        screenW: 11.5,
+        screenH: 5.5,
+        screenBottomY: 1.9,
+        curveDepth: 0.15,
+        seatStyle: 'junior',
+        primarySeatColor: 0x0284c7,
+        primarySeatHex: '#0ea5e9',
+        primaryLabel: 'Regular',
+        specialType: { code: 'B', label: 'Beanbag', color: 0xea580c, hex: '#f97316' },
+        seatPitchX: 0.78,
+        aisleExtra: 1.1,
+        rowPitchZ: 1.48,
+        frontRowZ: 5.4,
+        tierRiseY: 0.36,
+        eyeHeight: 1.05,
+        hasAtmos: false,
+        isScreenX: false,
+        rows: makeGridRows(6, [2, 6, 2], { 'row:F': 'B', 'row:E': 'B' }),
+        specDesc: 'Studio ramah anak Cinépolis Junior dengan ruang bermain di depan layar, beanbag warna-warni di baris depan (E–F), dan kursi keluarga di baris belakang dengan pencahayaan lebih hangat.'
+      },
+
+      // -------------------- CINEMA XXI (4) --------------------
+      xxi_imax: {
+        id: 'xxi_imax',
+        chain: 'xxi',
+        chainName: 'Cinema XXI',
+        name: 'IMAX with Laser',
+        shortName: 'IMAX',
+        badgeText: '22.0×16.0m • IMAX',
+        accentHex: '#0ea5e9',
+        screenW: 22.0,
+        screenH: 16.0,
+        screenBottomY: 1.4,
+        curveDepth: 1.15,
+        seatStyle: 'standard',
+        primarySeatColor: 0x1e3a8a,
+        primarySeatHex: '#1d4ed8',
+        primaryLabel: 'IMAX',
+        seatPitchX: 0.60,
+        aisleExtra: 1.15,
+        rowPitchZ: 1.24,
+        frontRowZ: 5.2,
+        tierRiseY: 0.58,
+        eyeHeight: 1.16,
+        hasAtmos: true,
+        isScreenX: false,
+        rows: makeGridRows(14, [4, 18, 4]),
+        specDesc: 'Studio IMAX Cinema XXI (Gandaria City, Agora Mall, Kelapa Gading, dll.) dengan layar raksasa tinggi 22 m × 16 m, kemiringan stadium curam, proyektor 4K Laser, dan sistem audio presisi 12-channel.'
+      },
+      xxi_atmos: {
+        id: 'xxi_atmos',
+        chain: 'xxi',
+        chainName: 'Cinema XXI',
+        name: 'Dolby Atmos',
+        shortName: 'Dolby Atmos',
+        badgeText: '16.5×7.5m • 64 Spk',
+        accentHex: '#6366f1',
+        screenW: 16.5,
+        screenH: 7.5,
+        screenBottomY: 2.0,
+        curveDepth: 0.45,
+        seatStyle: 'standard',
+        primarySeatColor: 0x991b1b,
+        primarySeatHex: '#b91c1c',
+        primaryLabel: 'Atmos',
+        seatPitchX: 0.59,
+        aisleExtra: 1.1,
+        rowPitchZ: 1.22,
+        frontRowZ: 5.0,
+        tierRiseY: 0.42,
+        eyeHeight: 1.15,
+        hasAtmos: true,
+        isScreenX: false,
+        rows: makeGridRows(14, [3, 12, 3]),
+        specDesc: 'Studio Dolby Atmos Cinema XXI dilengkapi 64 pengeras suara surround & langit-langit yang mampu mengolah 128 objek audio 360 derajat dengan layar besar ~16,5 m × 7,5 m.'
+      },
+      xxi_deluxe: {
+        id: 'xxi_deluxe',
+        chain: 'xxi',
+        chainName: 'Cinema XXI',
+        name: 'Deluxe (Reguler)',
+        shortName: 'Deluxe',
+        badgeText: '14.0×6.2m • THX',
+        accentHex: '#eab308',
+        screenW: 14.0,
+        screenH: 6.2,
+        screenBottomY: 1.9,
+        curveDepth: 0.2,
+        seatStyle: 'standard',
+        primarySeatColor: 0x881337,
+        primarySeatHex: '#9f1239',
+        primaryLabel: 'Deluxe',
+        seatPitchX: 0.58,
+        aisleExtra: 1.05,
+        rowPitchZ: 1.16,
+        frontRowZ: 4.8,
+        tierRiseY: 0.36,
+        eyeHeight: 1.14,
+        hasAtmos: false,
+        isScreenX: false,
+        rows: makeGridRows(12, [3, 10, 3]),
+        specDesc: 'Studio Reguler/Deluxe Cinema XXI yang paling luas tersebar di Indonesia, dengan layar ~14 m × 6,2 m, 192 kursi empuk khas XXI, dan sertifikasi tata suara THX / Dolby Digital.'
+      },
+      xxi_premiere: {
+        id: 'xxi_premiere',
+        chain: 'xxi',
+        chainName: 'Cinema XXI',
+        name: 'The Premiere',
+        shortName: 'The Premiere',
+        badgeText: '12.5×5.8m • Sofa VIP',
+        accentHex: '#f59e0b',
+        screenW: 12.5,
+        screenH: 5.8,
+        screenBottomY: 1.85,
+        curveDepth: 0.2,
+        seatStyle: 'recliner',
+        primarySeatColor: 0x78350f,
+        primarySeatHex: '#b45309',
+        primaryLabel: 'Premiere',
+        seatPitchX: 1.10,
+        aisleExtra: 1.3,
+        rowPitchZ: 2.25,
+        frontRowZ: 5.3,
+        tierRiseY: 0.48,
+        eyeHeight: 1.08,
+        hasAtmos: false,
+        isScreenX: false,
+        rows: makeGridRows(5, [2, 4, 2]),
+        specDesc: 'Kelas tertinggi Cinema XXI dengan 40 sofa kulit recliner super empuk berpasangan, selimut hangat, ruang kaki ekstra lega (~2,25 m), dan layanan pesanan makanan dari The Premiere Café.'
+      },
+
+      // -------------------- CGV CINEMAS (8) --------------------
+      cgv_spherex: {
+        id: 'cgv_spherex',
+        chain: 'cgv',
+        chainName: 'CGV',
+        name: 'SphereX',
+        shortName: 'SphereX',
+        badgeText: '26.0×14.0m • Curve',
+        accentHex: '#ef4444',
+        screenW: 26.0,
+        screenH: 14.0,
+        screenBottomY: 1.5,
+        curveDepth: 2.35,
+        seatStyle: 'recliner_compact',
+        primarySeatColor: 0xb91c1c,
+        primarySeatHex: '#dc2626',
+        primaryLabel: 'SphereX',
+        seatPitchX: 0.64,
+        aisleExtra: 1.2,
+        rowPitchZ: 1.38,
+        frontRowZ: 6.4,
+        tierRiseY: 0.56,
+        eyeHeight: 1.15,
+        hasAtmos: true,
+        isScreenX: false,
+        rows: makeGridRows(15, [4, 16, 4]),
+        specDesc: 'Layar melengkung raksasa CGV SphereX berukuran 26 m × 14 m dengan lengkungan dalam, 60+ speaker Dolby Atmos & Vive Christie Audio, serta kursi recline miring yang mengikuti bidang layar.'
+      },
+      cgv_starium: {
+        id: 'cgv_starium',
+        chain: 'cgv',
+        chainName: 'CGV',
+        name: 'Starium',
+        shortName: 'Starium',
+        badgeText: '19.5×8.1m • Barco 4K',
+        accentHex: '#f97316',
+        screenW: 19.5,
+        screenH: 8.1,
+        screenBottomY: 2.0,
+        curveDepth: 0.95,
+        seatStyle: 'standard',
+        primarySeatColor: 0x991b1b,
+        primarySeatHex: '#dc2626',
+        primaryLabel: 'Starium',
+        specialType: { code: 'S', label: 'Sweetbox', color: 0xbe123c, hex: '#e11d48' },
+        seatPitchX: 0.61,
+        aisleExtra: 1.15,
+        rowPitchZ: 1.26,
+        frontRowZ: 5.5,
+        tierRiseY: 0.44,
+        eyeHeight: 1.15,
+        hasAtmos: true,
+        isScreenX: false,
+        rows: makeGridRows(15, [4, 12, 4], { 'row:A': 'S' }),
+        specDesc: 'Auditorium layar cekung ultrawide CGV Starium berukuran 19,5 m × 8,1 m dengan proyektor Barco 4K, tata suara 16-channel, legroom lega, dan kursi Sweetbox privat di baris belakang (A).'
+      },
+      cgv_screenx: {
+        id: 'cgv_screenx',
+        chain: 'cgv',
+        chainName: 'CGV',
+        name: 'ScreenX (270° 3 Layar)',
+        shortName: 'ScreenX 270°',
+        badgeText: '15.0×6.8m • 270°',
+        accentHex: '#06b6d4',
+        screenW: 15.0,
+        screenH: 6.8,
+        screenBottomY: 1.9,
+        curveDepth: 0.15,
+        seatStyle: 'standard',
+        primarySeatColor: 0x0e7490,
+        primarySeatHex: '#0891b2',
+        primaryLabel: 'ScreenX',
+        seatPitchX: 0.60,
+        aisleExtra: 1.1,
+        rowPitchZ: 1.24,
+        frontRowZ: 5.2,
+        tierRiseY: 0.40,
+        eyeHeight: 1.15,
+        hasAtmos: false,
+        isScreenX: true,
+        rows: makeGridRows(12, [3, 10, 3]),
+        specDesc: 'Studio CGV ScreenX (Grand Indonesia, Central Park, AEON JGC) dengan proyeksi panorama 270° yang membentang ke dinding kiri dan kanan studio! Seret kamera ke kiri/kanan untuk melihat layar sampingnya.'
+      },
+      cgv_4dx: {
+        id: 'cgv_4dx',
+        chain: 'cgv',
+        chainName: 'CGV',
+        name: '4DX (Motion Seats)',
+        shortName: '4DX',
+        badgeText: '14.5×6.8m • Motion',
+        accentHex: '#ec4899',
+        screenW: 14.5,
+        screenH: 6.8,
+        screenBottomY: 2.0,
+        curveDepth: 0.25,
+        seatStyle: 'motion4dx',
+        primarySeatColor: 0x334155,
+        primarySeatHex: '#475569',
+        primaryLabel: '4DX Pod',
+        seatPitchX: 0.68,
+        aisleExtra: 1.25,
+        rowPitchZ: 1.48,
+        frontRowZ: 5.2,
+        tierRiseY: 0.45,
+        eyeHeight: 1.24,
+        hasAtmos: false,
+        isScreenX: false,
+        rows: makeGridRows(8, [4, 8, 4]),
+        specDesc: 'Studio CGV 4DX dengan unit kursi gerak hidrolik (4 kursi per pod) yang menyinkronkan gerakan, getaran, semburan angin, percikan air, dan efek cahaya dengan adegan film.'
+      },
+      cgv_regular: {
+        id: 'cgv_regular',
+        chain: 'cgv',
+        chainName: 'CGV',
+        name: 'Regular 2D',
+        shortName: 'Regular 2D',
+        badgeText: '13.5×6.2m • 2D',
+        accentHex: '#ef4444',
+        screenW: 13.5,
+        screenH: 6.2,
+        screenBottomY: 1.85,
+        curveDepth: 0.2,
+        seatStyle: 'standard',
+        primarySeatColor: 0x3b5998,
+        primarySeatHex: '#3b82f6',
+        primaryLabel: 'Regular',
+        seatPitchX: 0.58,
+        aisleExtra: 1.05,
+        rowPitchZ: 1.16,
+        frontRowZ: 4.8,
+        tierRiseY: 0.36,
+        eyeHeight: 1.14,
+        hasAtmos: false,
+        isScreenX: false,
+        rows: makeGridRows(12, [3, 10, 3]),
+        specDesc: 'Studio reguler CGV dengan kursi tegak bernuansa biru-abu khas CGV, layar standar ~13,5 m × 6,2 m, dan sistem audio digital jernih.'
+      },
+      cgv_velvet: {
+        id: 'cgv_velvet',
+        chain: 'cgv',
+        chainName: 'CGV',
+        name: 'Velvet Class (Sofa Bed)',
+        shortName: 'Velvet',
+        badgeText: '11.5×5.4m • Sofa Bed',
+        accentHex: '#c026d3',
+        screenW: 11.5,
+        screenH: 5.4,
+        screenBottomY: 1.7,
+        curveDepth: 0.15,
+        seatStyle: 'velvet_bed',
+        primarySeatColor: 0x701a75,
+        primarySeatHex: '#a21caf',
+        primaryLabel: 'Sofa Bed',
+        seatPitchX: 1.55,
+        aisleExtra: 1.35,
+        rowPitchZ: 2.55,
+        frontRowZ: 5.2,
+        tierRiseY: 0.52,
+        eyeHeight: 0.92,
+        hasAtmos: false,
+        isScreenX: false,
+        rows: makeGridRows(4, [2, 2, 2]),
+        specDesc: 'Studio Velvet Class pertama di Indonesia dengan konsep sofa bed empuk untuk 2 orang per kasur, lengkap dengan bantal, selimut hangat, dan tombol panggilan layanan makanan.'
+      },
+      cgv_gold: {
+        id: 'cgv_gold',
+        chain: 'cgv',
+        chainName: 'CGV',
+        name: 'Gold Class',
+        shortName: 'Gold Class',
+        badgeText: '12.5×5.8m • Recliner',
+        accentHex: '#eab308',
+        screenW: 12.5,
+        screenH: 5.8,
+        screenBottomY: 1.85,
+        curveDepth: 0.2,
+        seatStyle: 'recliner',
+        primarySeatColor: 0xa16207,
+        primarySeatHex: '#ca8a04',
+        primaryLabel: 'Gold',
+        seatPitchX: 1.05,
+        aisleExtra: 1.25,
+        rowPitchZ: 2.15,
+        frontRowZ: 5.1,
+        tierRiseY: 0.46,
+        eyeHeight: 1.08,
+        hasAtmos: false,
+        isScreenX: false,
+        rows: makeGridRows(5, [2, 4, 2]),
+        specDesc: 'Auditorium premium CGV Gold Class berkapasitas 40 kursi recliner mewah dengan sandaran kaki elektrik, selimut, meja samping, dan akses Gold Lounge.'
+      },
+      cgv_satin: {
+        id: 'cgv_satin',
+        chain: 'cgv',
+        chainName: 'CGV',
+        name: 'Satin Class',
+        shortName: 'Satin',
+        badgeText: '13.0×6.0m • Premium',
+        accentHex: '#14b8a6',
+        screenW: 13.0,
+        screenH: 6.0,
+        screenBottomY: 1.85,
+        curveDepth: 0.2,
+        seatStyle: 'recliner_compact',
+        primarySeatColor: 0x115e59,
+        primarySeatHex: '#0d9488',
+        primaryLabel: 'Satin',
+        seatPitchX: 0.86,
+        aisleExtra: 1.15,
+        rowPitchZ: 1.68,
+        frontRowZ: 5.0,
+        tierRiseY: 0.42,
+        eyeHeight: 1.12,
+        hasAtmos: false,
+        isScreenX: false,
+        rows: makeGridRows(6, [2, 6, 2]),
+        specDesc: 'Studio CGV Satin Class yang menawarkan kursi semi-recliner premium lebih lega dari reguler dengan nuansa interior hangat dan harga lebih terjangkau dari Gold Class.'
+      }
+    };
+
+    const CHAIN_STUDIOS = {
+      cinepolis: ['cinepolis_macroxe', 'cinepolis_regular', 'cinepolis_vip', 'cinepolis_luxe', 'cinepolis_jomo', 'cinepolis_junior'],
+      xxi: ['xxi_imax', 'xxi_atmos', 'xxi_deluxe', 'xxi_premiere'],
+      cgv: ['cgv_spherex', 'cgv_starium', 'cgv_screenx', 'cgv_4dx', 'cgv_regular', 'cgv_velvet', 'cgv_gold', 'cgv_satin']
+    };
+
+    // =========================================================================
+    // 3. APP STATE
+    // =========================================================================
+    const state = {
+      chain: 'cinepolis',
+      studioId: 'cinepolis_macroxe',
+      selectedSeatId: 'F13',
+      viewMode: 'pov',
+      screenMode: 'infinity',
+      lightsOn: false,
+      fov: 65,
+      povYawOffset: 0,
+      povPitchOffset: 0,
+      orbitTheta: 0.42,
+      orbitPhi: 1.12,
+      orbitRadius: 27.5,
+      orbitTarget: new THREE.Vector3(0, 4.2, 11.5),
+      camCurrentPos: new THREE.Vector3(),
+      camCurrentLook: new THREE.Vector3(),
+      panelOpen: window.innerWidth >= 1024
+    };
+
+    // Dynamic per-studio runtime containers
+    let activeStudio = STUDIOS[state.studioId];
+    let seats = [];
+    let seatById = {};
+    let seatsByRow = {};
+    let seatMeshes = [];
+    let seatBtnById = {};
+    let currentSeatMaterials = {};
+
+    // =========================================================================
+    // 4. PROCEDURAL ANIMATED CINEMA SCREEN (Canvas2D -> Three.js Texture)
+    // =========================================================================
+    const screenCanvas = document.createElement('canvas');
+    screenCanvas.width = 1280;
+    screenCanvas.height = 690;
+    const sCtx = screenCanvas.getContext('2d');
+
+    const sideCanvas = document.createElement('canvas');
+    sideCanvas.width = 768;
+    sideCanvas.height = 384;
+    const sideCtx = sideCanvas.getContext('2d');
+
+    const embers = Array.from({ length: 55 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 0.8 + Math.random() * 2.2,
+      vy: 0.008 + Math.random() * 0.018,
+      alpha: 0.25 + Math.random() * 0.65
+    }));
+
+    function drawCinemaScreen(timeSec) {
+      const W = screenCanvas.width;
+      const H = screenCanvas.height;
+      const st = activeStudio;
+      const ratio = (st.screenW / st.screenH).toFixed(2);
+      sCtx.clearRect(0, 0, W, H);
+
+      if (state.screenMode === 'grid') {
+        sCtx.fillStyle = '#090e17';
+        sCtx.fillRect(0, 0, W, H);
+        sCtx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+        sCtx.lineWidth = 1.5;
+        const cols = Math.round(st.screenW), rows = Math.round(st.screenH);
+        for (let i = 0; i <= cols; i++) {
+          const x = (i / cols) * W;
+          sCtx.beginPath(); sCtx.moveTo(x, 0); sCtx.lineTo(x, H); sCtx.stroke();
+        }
+        for (let j = 0; j <= rows; j++) {
+          const y = (j / rows) * H;
+          sCtx.beginPath(); sCtx.moveTo(0, y); sCtx.lineTo(W, y); sCtx.stroke();
+        }
+
+        sCtx.strokeStyle = '#10b981';
+        sCtx.lineWidth = 6;
+        sCtx.strokeRect(4, 4, W - 8, H - 8);
+
+        const scopeH = Math.min(H - 20, W / 2.39);
+        const scopeY = (H - scopeH) / 2;
+        sCtx.save();
+        sCtx.strokeStyle = '#f59e0b';
+        sCtx.lineWidth = 3.5;
+        sCtx.setLineDash([12, 8]);
+        sCtx.strokeRect(10, scopeY, W - 20, scopeH);
+        sCtx.restore();
+
+        sCtx.strokeStyle = 'rgba(255,255,255,0.75)';
+        sCtx.lineWidth = 2;
+        sCtx.beginPath();
+        sCtx.arc(W / 2, H / 2, 150, 0, Math.PI * 2);
+        sCtx.arc(W / 2, H / 2, 70, 0, Math.PI * 2);
+        sCtx.moveTo(W / 2 - 200, H / 2); sCtx.lineTo(W / 2 + 200, H / 2);
+        sCtx.moveTo(W / 2, H / 2 - 200); sCtx.lineTo(W / 2, H / 2 + 200);
+        sCtx.stroke();
+
+        sCtx.fillStyle = '#10b981';
+        sCtx.font = '700 22px Inter, sans-serif';
+        sCtx.textAlign = 'left';
+        sCtx.fillText(`FULL SCREEN (${ratio}:1) — ${st.screenW.toFixed(1)}m × ${st.screenH.toFixed(1)}m`, 24, 38);
+
+        sCtx.fillStyle = '#e2e8f0';
+        sCtx.textAlign = 'center';
+        sCtx.font = '800 30px Inter, sans-serif';
+        sCtx.fillText(`${st.chainName.toUpperCase()} • ${st.name.toUpperCase()}`, W / 2, H / 2 - 180);
+
+        sCtx.fillStyle = '#94a3b8';
+        sCtx.font = '600 18px Inter, sans-serif';
+        sCtx.fillText('1 KOTAK ≈ 1.0 METER FISIK LAYAR', W / 2, H - 24);
+      } else {
+        // Poster Mode
+        const pulse = 0.5 + 0.5 * Math.sin(timeSec * 0.9);
+        const bgGrad = sCtx.createRadialGradient(W * 0.5, H * 0.44, 30, W * 0.5, H * 0.5, W * 0.72);
+        bgGrad.addColorStop(0, `rgba(16, 130, 86, ${0.58 + pulse * 0.12})`);
+        bgGrad.addColorStop(0.32, '#072a20');
+        bgGrad.addColorStop(0.68, '#041214');
+        bgGrad.addColorStop(1, '#020508');
+        sCtx.fillStyle = bgGrad;
+        sCtx.fillRect(0, 0, W, H);
+
+        sCtx.save();
+        sCtx.translate(W / 2, H * 0.46);
+        for (let i = 0; i < 4; i++) {
+          const rad = 145 + i * 78 + Math.sin(timeSec * 0.7 + i) * 8;
+          sCtx.strokeStyle = `rgba(52, 211, 153, ${0.14 - i * 0.028})`;
+          sCtx.lineWidth = i === 0 ? 3 : 1.5;
+          sCtx.beginPath();
+          sCtx.arc(0, 0, rad, 0, Math.PI * 2);
+          sCtx.stroke();
+        }
+        for (let a = 0; a < 12; a++) {
+          const ang = (a / 12) * Math.PI * 2 + timeSec * 0.03;
+          sCtx.strokeStyle = 'rgba(16, 185, 129, 0.06)';
+          sCtx.lineWidth = 18;
+          sCtx.beginPath();
+          sCtx.moveTo(0, 0);
+          sCtx.lineTo(Math.cos(ang) * 700, Math.sin(ang) * 700);
+          sCtx.stroke();
+        }
+        sCtx.restore();
+
+        embers.forEach((p) => {
+          const py = (p.y - timeSec * p.vy) % 1;
+          const yPos = (py < 0 ? py + 1 : py) * H;
+          const xPos = ((p.x + Math.sin(timeSec * 0.5 + p.y * 10) * 0.015) % 1) * W;
+          sCtx.fillStyle = `rgba(110, 231, 183, ${p.alpha * (0.7 + 0.3 * Math.sin(timeSec * 2 + p.x * 20))})`;
+          sCtx.beginPath();
+          sCtx.arc(xPos, yPos, p.r, 0, Math.PI * 2);
+          sCtx.fill();
+        });
+
+        sCtx.save();
+        sCtx.translate(W / 2, H * 0.36);
+        const crestGrad = sCtx.createLinearGradient(0, -96, 0, 98);
+        crestGrad.addColorStop(0, '#a7f3d0');
+        crestGrad.addColorStop(0.5, '#34d399');
+        crestGrad.addColorStop(1, '#065f46');
+        sCtx.strokeStyle = crestGrad;
+        sCtx.lineWidth = 4;
+        sCtx.beginPath();
+        sCtx.moveTo(0, -96);
+        sCtx.lineTo(68, -28);
+        sCtx.lineTo(44, 72);
+        sCtx.lineTo(0, 98);
+        sCtx.lineTo(-44, 72);
+        sCtx.lineTo(-68, -28);
+        sCtx.closePath();
+        sCtx.stroke();
+
+        const flareGrad = sCtx.createLinearGradient(-340, 0, 340, 0);
+        flareGrad.addColorStop(0, 'rgba(52, 211, 153, 0)');
+        flareGrad.addColorStop(0.5, `rgba(167, 243, 208, ${0.55 + pulse * 0.25})`);
+        flareGrad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+        sCtx.fillStyle = flareGrad;
+        sCtx.fillRect(-340, 26, 680, 3);
+        sCtx.restore();
+
+        sCtx.save();
+        sCtx.textAlign = 'center';
+        sCtx.fillStyle = 'rgba(167, 243, 208, 0.88)';
+        sCtx.font = '600 18px Inter, sans-serif';
+        sCtx.fillText(`EXPERIENCE IT IN ${st.chainName.toUpperCase()}  •  ${st.name.toUpperCase()}`, W / 2, H * 0.16);
+
+        const titleGrad = sCtx.createLinearGradient(0, H * 0.48, 0, H * 0.64);
+        titleGrad.addColorStop(0, '#f8fafc');
+        titleGrad.addColorStop(0.45, '#d1fae5');
+        titleGrad.addColorStop(0.75, '#34d399');
+        titleGrad.addColorStop(1, '#065f46');
+
+        sCtx.shadowColor = 'rgba(16, 185, 129, 0.55)';
+        sCtx.shadowBlur = 28;
+        sCtx.fillStyle = titleGrad;
+        sCtx.font = '800 116px Inter, sans-serif';
+        sCtx.fillText('DOOMSDAY', W / 2, H * 0.62);
+        sCtx.shadowBlur = 0;
+
+        sCtx.fillStyle = 'rgba(226, 232, 240, 0.9)';
+        sCtx.font = '600 21px Inter, sans-serif';
+        sCtx.fillText(`LAYAR ${st.screenW.toFixed(1)}m × ${st.screenH.toFixed(1)}m  •  SIMULASI POV BIOSKOP INDONESIA`, W / 2, H * 0.72);
+
+        const isFull = state.screenMode === 'infinity';
+        sCtx.fillStyle = isFull ? 'rgba(16, 185, 129, 0.22)' : 'rgba(245, 158, 11, 0.22)';
+        sCtx.strokeStyle = isFull ? '#34d399' : '#fbbf24';
+        sCtx.lineWidth = 1.8;
+        const bw = 420, bh = 36;
+        sCtx.beginPath();
+        sCtx.roundRect(W / 2 - bw / 2, H * 0.78, bw, bh, 18);
+        sCtx.fill();
+        sCtx.stroke();
+
+        sCtx.fillStyle = isFull ? '#a7f3d0' : '#fde68a';
+        sCtx.font = '700 15px Inter, sans-serif';
+        sCtx.fillText(
+          isFull ? `FULL SCREEN (${ratio}:1)  •  ${st.screenW.toFixed(1)}m × ${st.screenH.toFixed(1)}m` : 'SCOPE 2.39:1  •  LETTERBOX FORMAT',
+          W / 2,
+          H * 0.78 + 23
+        );
+        sCtx.restore();
+
+        if (state.screenMode === 'scope' && (st.screenW / st.screenH) < 2.25) {
+          const scopeH = W / 2.39;
+          const barH = Math.max(0, (H - scopeH) / 2);
+          sCtx.fillStyle = '#020305';
+          sCtx.fillRect(0, 0, W, barH);
+          sCtx.fillRect(0, H - barH, W, barH);
+          sCtx.fillStyle = 'rgba(255,255,255,0.06)';
+          sCtx.fillRect(0, barH - 1, W, 1);
+          sCtx.fillRect(0, H - barH, W, 1);
+        }
+      }
+
+      // Draw ScreenX 270° panoramic side-wall projection if active
+      if (st.isScreenX) {
+        const sw = sideCanvas.width, sh = sideCanvas.height;
+        const g = sideCtx.createLinearGradient(0, 0, sw, 0);
+        g.addColorStop(0, '#04251c');
+        g.addColorStop(0.5, '#07382b');
+        g.addColorStop(1, '#02090c');
+        sideCtx.fillStyle = g;
+        sideCtx.fillRect(0, 0, sw, sh);
+
+        // Animated panoramic energy waves
+        for (let i = 0; i < 6; i++) {
+          sideCtx.strokeStyle = `rgba(52, 211, 153, ${0.14 + 0.08 * Math.sin(timeSec + i)})`;
+          sideCtx.lineWidth = 3;
+          sideCtx.beginPath();
+          for (let x = 0; x <= sw; x += 32) {
+            const y = sh * 0.5 + Math.sin(x * 0.012 + timeSec * 1.1 + i * 0.9) * (35 + i * 18);
+            if (x === 0) sideCtx.moveTo(x, y);
+            else sideCtx.lineTo(x, y);
+          }
+          sideCtx.stroke();
+        }
+        sideCtx.fillStyle = 'rgba(167, 243, 208, 0.45)';
+        sideCtx.font = '700 22px Inter, sans-serif';
+        sideCtx.textAlign = 'center';
+        sideCtx.fillText('SCREENX 270° SIDE PROJECTION', sw / 2, sh - 28);
+      }
+    }
+
+    // =========================================================================
+    // 5. THREE.JS SCENE SETUP & DYNAMIC AUDITORIUM BUILDER
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x05070c);
+    scene.fog = new THREE.FogExp2(0x05070c, 0.011);
+
+    const camera = new THREE.PerspectiveCamera(state.fov, container.clientWidth / container.clientHeight, 0.1, 140);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    const ambientLight = new THREE.AmbientLight(0x94a3b8, 0.44);
+    scene.add(ambientLight);
+
+    const houseLight1 = new THREE.PointLight(0xfff3d6, 0.0, 55);
+    scene.add(houseLight1);
+
+    const houseLight2 = new THREE.PointLight(0xe0f2fe, 0.0, 55);
+    scene.add(houseLight2);
+
+    const screenBounceLight = new THREE.PointLight(0x34d399, 1.35, 38, 1.4);
+    scene.add(screenBounceLight);
+
+    const screenTexture = new THREE.CanvasTexture(screenCanvas);
+    screenTexture.minFilter = THREE.LinearFilter;
+    screenTexture.magFilter = THREE.LinearFilter;
+
+    const sideTexture = new THREE.CanvasTexture(sideCanvas);
+    sideTexture.minFilter = THREE.LinearFilter;
+    sideTexture.magFilter = THREE.LinearFilter;
+
+    // Group holding all studio-specific 3D objects so switching studios cleanly rebuilds
+    const auditoriumGroup = new THREE.Group();
+    scene.add(auditoriumGroup);
+
+    // Selection beacon ring for Orbit 3D mode
+    const beaconMesh = new THREE.Mesh(
+      new THREE.RingGeometry(0.36, 0.50, 28),
+      new THREE.MeshBasicMaterial({ color: 0x60a5fa, side: THREE.DoubleSide })
+    );
+    beaconMesh.rotation.x = -Math.PI / 2;
+    scene.add(beaconMesh);
+
+    function createCurvedScreenGeo(width, height, curveDepth, segX = 48, segY = 12) {
+      const geo = new THREE.PlaneGeometry(width, height, segX, segY);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const normX = x / (width / 2);
+        const z = (normX * normX) * curveDepth;
+        pos.setZ(i, z);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function clearAuditorium() {
+      while (auditoriumGroup.children.length > 0) {
+        const obj = auditoriumGroup.children[0];
+        auditoriumGroup.remove(obj);
+      }
+      seats = [];
+      seatById = {};
+      seatsByRow = {};
+      seatMeshes = [];
+    }
+
+    function buildAuditorium(studio) {
+      clearAuditorium();
+      activeStudio = studio;
+
+      const numRows = studio.rows.length;
+      const sampleClean = studio.rows[numRows - 1].pattern.replace(/\|/g, '');
+      const totalCols = sampleClean.length;
+
+      // Determine aisle indices from first row's '|' separators
+      const rawParts = studio.rows[numRows - 1].pattern.split('|');
+      const leftBlockCols = rawParts[0].length;
+      const centerBlockCols = rawParts.length > 1 ? rawParts[1].length : 0;
+
+      function getColX(colIndex) {
+        const centered = colIndex - (totalCols - 1) / 2;
+        let x = centered * studio.seatPitchX;
+        if (rawParts.length === 3) {
+          if (colIndex < leftBlockCols) x -= studio.aisleExtra;
+          else if (colIndex >= leftBlockCols + centerBlockCols) x += studio.aisleExtra;
+        }
+        return x;
+      }
+
+      // Compute seats array
+      studio.rows.forEach((rowDef, rowIdx) => {
+        const invIdx = numRows - 1 - rowIdx; // 0 = frontmost
+        const z = studio.frontRowZ + invIdx * studio.rowPitchZ;
+        const floorY = invIdx * studio.tierRiseY;
+        const clean = rowDef.pattern.replace(/\|/g, '');
+        let seatNum = 1;
+        seatsByRow[rowDef.row] = [];
+
+        for (let c = 0; c < clean.length; c++) {
+          const ch = clean[c];
+          if (ch === '.') continue;
+          const id = `${rowDef.row}${seatNum}`;
+          const x = getColX(c);
+          let block = 'Blok Tengah';
+          if (rawParts.length === 3) {
+            if (c < leftBlockCols) block = 'Sayap Kiri';
+            else if (c >= leftBlockCols + centerBlockCols) block = 'Sayap Kanan';
+          }
+          const seatObj = {
+            id,
+            row: rowDef.row,
+            rowIdx,
+            invIdx,
+            num: seatNum,
+            col: c,
+            status: ch,
+            block,
+            x,
+            floorY,
+            eyeY: floorY + studio.eyeHeight,
+            z
+          };
+          seats.push(seatObj);
+          seatById[id] = seatObj;
+          seatsByRow[rowDef.row].push(seatObj);
+          seatNum++;
+        }
+      });
+
+      // Compute dynamic room bounds
+      const maxSeatX = Math.max(...seats.map((s) => Math.abs(s.x)), studio.screenW / 2);
+      const roomW = Math.max(studio.screenW + 3.4, maxSeatX * 2 + 3.6);
+      const lastRowZ = studio.frontRowZ + (numRows - 1) * studio.rowPitchZ;
+      const roomD = lastRowZ + 3.5;
+      const screenCenterY = studio.screenBottomY + studio.screenH / 2;
+      const maxFloorY = (numRows - 1) * studio.tierRiseY;
+      const roomH = Math.max(studio.screenBottomY + studio.screenH + 2.2, maxFloorY + 4.4);
+
+      // Update light positions
+      houseLight1.position.set(0, roomH - 1.2, roomD * 0.36);
+      houseLight2.position.set(0, roomH - 1.2, roomD * 0.72);
+      screenBounceLight.position.set(0, screenCenterY, 2.4);
+
+      // Update orbit target
+      state.orbitTarget.set(0, maxFloorY * 0.55 + 1.5, roomD * 0.45);
+      state.orbitRadius = Math.max(20, Math.min(38, roomD * 1.05));
+
+      // --- Curved Cinema Screen ---
+      const screenGeo = createCurvedScreenGeo(studio.screenW, studio.screenH, studio.curveDepth);
+      const screenMesh = new THREE.Mesh(screenGeo, new THREE.MeshBasicMaterial({ map: screenTexture }));
+      screenMesh.position.set(0, screenCenterY, 0);
+      auditoriumGroup.add(screenMesh);
+
+      const frameGeo = createCurvedScreenGeo(studio.screenW + 0.85, studio.screenH + 0.85, studio.curveDepth);
+      const frameMesh = new THREE.Mesh(frameGeo, new THREE.MeshStandardMaterial({ color: 0x090b10, roughness: 0.92 }));
+      frameMesh.position.set(0, screenCenterY, -0.07);
+      auditoriumGroup.add(frameMesh);
+
+      // Stage apron
+      const stageH = Math.max(0.8, studio.screenBottomY - 0.2);
+      const stageMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(roomW, stageH, 2.4),
+        new THREE.MeshStandardMaterial({ color: 0x0c1018, roughness: 0.88 })
+      );
+      stageMesh.position.set(0, stageH / 2, 0.9);
+      auditoriumGroup.add(stageMesh);
+
+      // --- Room Shell ---
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0x0d121c, roughness: 0.92, metalness: 0.08 });
+      const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x080b12, roughness: 0.95 });
+
+      const frontWall = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomH), wallMat);
+      frontWall.position.set(0, roomH / 2, -0.35);
+      auditoriumGroup.add(frontWall);
+
+      const backWall = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomH), wallMat);
+      backWall.position.set(0, roomH / 2, roomD);
+      backWall.rotation.y = Math.PI;
+      auditoriumGroup.add(backWall);
+
+      const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(roomD + 0.7, roomH), wallMat);
+      leftWall.position.set(-roomW / 2, roomH / 2, roomD / 2);
+      leftWall.rotation.y = Math.PI / 2;
+      auditoriumGroup.add(leftWall);
+
+      const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(roomD + 0.7, roomH), wallMat);
+      rightWall.position.set(roomW / 2, roomH / 2, roomD / 2);
+      rightWall.rotation.y = -Math.PI / 2;
+      auditoriumGroup.add(rightWall);
+
+      const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomD + 0.7), ceilingMat);
+      ceiling.position.set(0, roomH, roomD / 2);
+      ceiling.rotation.x = Math.PI / 2;
+      auditoriumGroup.add(ceiling);
+
+      const frontFloor = new THREE.Mesh(
+        new THREE.PlaneGeometry(roomW, studio.frontRowZ + 1.0),
+        new THREE.MeshStandardMaterial({ color: 0x0b0f17, roughness: 0.9 })
+      );
+      frontFloor.rotation.x = -Math.PI / 2;
+      frontFloor.position.set(0, 0, (studio.frontRowZ + 1.0) / 2 - 0.5);
+      auditoriumGroup.add(frontFloor);
+
+      // --- ScreenX 270° Left & Right Projection Walls ---
+      if (studio.isScreenX) {
+        const sideW = roomD * 0.72;
+        const sideH = studio.screenH;
+        const sideMat = new THREE.MeshBasicMaterial({ map: sideTexture });
+
+        const leftProj = new THREE.Mesh(new THREE.PlaneGeometry(sideW, sideH), sideMat);
+        leftProj.position.set(-roomW / 2 + 0.08, screenCenterY, sideW / 2 + 0.2);
+        leftProj.rotation.y = Math.PI / 2;
+        auditoriumGroup.add(leftProj);
+
+        const rightProj = new THREE.Mesh(new THREE.PlaneGeometry(sideW, sideH), sideMat);
+        rightProj.position.set(roomW / 2 - 0.08, screenCenterY, sideW / 2 + 0.2);
+        rightProj.rotation.y = -Math.PI / 2;
+        auditoriumGroup.add(rightProj);
+      }
+
+      // --- Speakers & Wall Sconces ---
+      const speakerMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.4 });
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+      const sconceMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+
+      if (studio.hasAtmos) {
+        const spkGeo = new THREE.BoxGeometry(0.62, 0.30, 0.80);
+        [-roomW * 0.22, roomW * 0.22].forEach((sx) => {
+          for (let i = 0; i < 6; i++) {
+            const sz = 4.5 + i * ((roomD - 6) / 6);
+            const spk = new THREE.Mesh(spkGeo, speakerMat);
+            spk.position.set(sx, roomH - 0.24, sz);
+            spk.rotation.z = sx < 0 ? -0.18 : 0.18;
+            auditoriumGroup.add(spk);
+
+            const led = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.04), ledMat);
+            led.position.set(sx, roomH - 0.40, sz - 0.32);
+            auditoriumGroup.add(led);
+          }
+        });
+      }
+
+      const sideSpkGeo = new THREE.BoxGeometry(0.36, 0.78, 0.52);
+      const ribMat = new THREE.MeshStandardMaterial({ color: 0x151e2e, roughness: 0.85 });
+      for (let i = 0; i < 6; i++) {
+        const sz = 3.8 + i * ((roomD - 5.5) / 6);
+        [-1, 1].forEach((side) => {
+          if (!studio.isScreenX) {
+            const rib = new THREE.Mesh(new THREE.BoxGeometry(0.16, roomH - 2, 0.32), ribMat);
+            rib.position.set(side * (roomW / 2 - 0.1), roomH / 2, sz);
+            auditoriumGroup.add(rib);
+
+            const sSpk = new THREE.Mesh(sideSpkGeo, speakerMat);
+            sSpk.position.set(side * (roomW / 2 - 0.24), Math.min(roomH - 2.2, 4.8 + i * 0.45), sz + 0.9);
+            sSpk.rotation.z = side * 0.22;
+            auditoriumGroup.add(sSpk);
+          }
+          const sconce = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.48, 0.10), sconceMat);
+          sconce.position.set(side * (roomW / 2 - 0.14), 2.8 + i * 0.38, sz);
+          auditoriumGroup.add(sconce);
+        });
+      }
+
+      // --- Stadium Tiers & Aisle Step LEDs ---
+      const tierMat = new THREE.MeshStandardMaterial({ color: 0x111722, roughness: 0.9 });
+      const stepLedMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const leftAisleX = rawParts.length === 3 ? (getColX(leftBlockCols - 1) + getColX(leftBlockCols)) / 2 : -roomW * 0.35;
+      const rightAisleX = rawParts.length === 3 ? (getColX(leftBlockCols + centerBlockCols - 1) + getColX(leftBlockCols + centerBlockCols)) / 2 : roomW * 0.35;
+
+      for (let invIdx = 0; invIdx < numRows; invIdx++) {
+        const z = studio.frontRowZ + invIdx * studio.rowPitchZ;
+        const floorY = invIdx * studio.tierRiseY;
+        const tierH = Math.max(0.18, floorY + 0.18);
+        const tierMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(roomW - 0.4, tierH, studio.rowPitchZ + 0.05),
+          tierMat
+        );
+        tierMesh.position.set(0, floorY - tierH / 2, z);
+        auditoriumGroup.add(tierMesh);
+
+        [leftAisleX, rightAisleX].forEach((ax) => {
+          const strip = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.03, 0.04), stepLedMat);
+          strip.position.set(ax, floorY + 0.02, z - studio.rowPitchZ / 2 + 0.05);
+          auditoriumGroup.add(strip);
+        });
+      }
+
+      // --- Build Studio-Specific 3D Seats ---
+      currentSeatMaterials = {
+        V: new THREE.MeshStandardMaterial({ color: studio.primarySeatColor, roughness: 0.62, metalness: 0.14 }),
+        SEL: new THREE.MeshStandardMaterial({ color: 0x2563eb, emissive: 0x1d4ed8, emissiveIntensity: 0.55, roughness: 0.42 })
+      };
+      if (studio.specialType) {
+        currentSeatMaterials[studio.specialType.code] = new THREE.MeshStandardMaterial({
+          color: studio.specialType.color,
+          roughness: 0.58,
+          metalness: 0.16
+        });
+      }
+      const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
+      const pillowMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 });
+
+      const style = studio.seatStyle;
+      const cushionW = style === 'velvet_bed' ? 1.28 : (style === 'recliner' || style === 'beanie' ? 0.78 : (style === 'recliner_compact' ? 0.62 : 0.48));
+      const cushionD = style === 'velvet_bed' ? 1.55 : (style === 'beanie' ? 1.18 : (style === 'recliner' ? 0.88 : 0.46));
+
+      const cushionGeo = new THREE.BoxGeometry(cushionW, style === 'velvet_bed' ? 0.34 : 0.16, cushionD);
+      const backGeo = new THREE.BoxGeometry(cushionW, style === 'velvet_bed' ? 0.62 : 0.78, 0.16);
+      const headrestGeo = new THREE.BoxGeometry(cushionW * 0.82, 0.22, 0.16);
+      const armGeo = new THREE.BoxGeometry(0.08, 0.16, Math.min(0.68, cushionD));
+      const pedGeo = new THREE.BoxGeometry(Math.min(0.42, cushionW * 0.6), style === 'motion4dx' ? 0.44 : 0.32, 0.34);
+
+      seats.forEach((seat) => {
+        const group = new THREE.Group();
+        group.position.set(seat.x, seat.floorY, seat.z);
+        const mat = currentSeatMaterials[seat.status] || currentSeatMaterials.V;
+        const parts = [];
+
+        if (style === 'velvet_bed') {
+          // Luxury 2-person Sofa Bed
+          const bed = new THREE.Mesh(cushionGeo, mat);
+          bed.position.set(0, 0.28, -0.15);
+          bed.userData.seatId = seat.id;
+          group.add(bed);
+          parts.push(bed);
+
+          const headboard = new THREE.Mesh(backGeo, mat);
+          headboard.position.set(0, 0.62, 0.56);
+          headboard.rotation.x = 0.22;
+          headboard.userData.seatId = seat.id;
+          group.add(headboard);
+          parts.push(headboard);
+
+          // Two crisp white pillows
+          [-0.32, 0.32].forEach((px) => {
+            const pil = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.14, 0.26), pillowMat);
+            pil.position.set(px, 0.50, 0.36);
+            pil.rotation.x = 0.32;
+            group.add(pil);
+          });
+        } else if (style === 'beanie' || (style === 'junior' && seat.status === 'B')) {
+          // Lounge beanie seat / beanbag
+          const bean = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.32, 1.05), mat);
+          bean.position.set(0, 0.20, -0.05);
+          bean.userData.seatId = seat.id;
+          group.add(bean);
+          parts.push(bean);
+
+          const back = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.56, 0.24), mat);
+          back.position.set(0, 0.54, 0.38);
+          back.rotation.x = 0.30;
+          back.userData.seatId = seat.id;
+          group.add(back);
+          parts.push(back);
+        } else {
+          // Standard, VIP, Recliner, or 4DX Pod
+          const ped = new THREE.Mesh(pedGeo, darkTrimMat);
+          ped.position.set(0, style === 'motion4dx' ? 0.22 : 0.16, 0.02);
+          group.add(ped);
+
+          const cushion = new THREE.Mesh(cushionGeo, mat);
+          cushion.position.set(0, style === 'motion4dx' ? 0.48 : 0.40, style === 'recliner' ? -0.14 : -0.02);
+          cushion.userData.seatId = seat.id;
+          group.add(cushion);
+          parts.push(cushion);
+
+          const back = new THREE.Mesh(backGeo, mat);
+          back.position.set(0, style === 'motion4dx' ? 0.88 : 0.80, 0.22);
+          back.rotation.x = style === 'recliner' || style === 'recliner_compact' ? 0.28 : 0.14;
+          back.userData.seatId = seat.id;
+          group.add(back);
+          parts.push(back);
+
+          const head = new THREE.Mesh(headrestGeo, mat);
+          head.position.set(0, style === 'motion4dx' ? 1.30 : 1.22, 0.30);
+          head.rotation.x = 0.16;
+          head.userData.seatId = seat.id;
+          group.add(head);
+          parts.push(head);
+
+          const armOffset = cushionW / 2 + 0.04;
+          [-armOffset, armOffset].forEach((ax) => {
+            const arm = new THREE.Mesh(armGeo, darkTrimMat);
+            arm.position.set(ax, style === 'motion4dx' ? 0.62 : 0.54, 0.0);
+            group.add(arm);
+          });
+        }
+
+        auditoriumGroup.add(group);
+        seat.parts = parts;
+        parts.forEach((p) => seatMeshes.push(p));
+      });
+    }
+
+    // =========================================================================
+    // 6. TELEMETRY CALCULATOR (ADAPTIVE TO ACTIVE STUDIO)
+    // =========================================================================
+    function computeTelemetry(seat) {
+      const st = activeStudio;
+      const screenCenterY = st.screenBottomY + st.screenH / 2;
+      const dx = -seat.x;
+      const dy = screenCenterY - seat.eyeY;
+      const dz = -seat.z;
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+      const angleLeft = Math.atan2(-st.screenW / 2 - seat.x, seat.z);
+      const angleRight = Math.atan2(st.screenW / 2 - seat.x, seat.z);
+      const hfov = Math.abs(angleRight - angleLeft) * (180 / Math.PI);
+
+      const horizDist = Math.sqrt(seat.x * seat.x + seat.z * seat.z);
+      const angleBottom = Math.atan2(st.screenBottomY - seat.eyeY, horizDist);
+      const angleTop = Math.atan2(st.screenBottomY + st.screenH - seat.eyeY, horizDist);
+      const vfov = Math.abs(angleTop - angleBottom) * (180 / Math.PI);
+
+      const tiltDeg = Math.atan2(dy, horizDist) * (180 / Math.PI);
+      const offAxisDeg = Math.atan2(Math.abs(seat.x), seat.z) * (180 / Math.PI);
+      const sideLabel = Math.abs(seat.x) < 0.55 ? 'Tengah' : (seat.x < 0 ? 'Kiri' : 'Kanan');
+
+      // Adaptive ideal HFOV: larger PLF screens (IMAX/SphereX/Macro XE/Starium) shine around 54°–74°, standard screens around 42°–58°
+      const isPLF = st.screenW >= 18.0;
+      const idealMin = isPLF ? 52 : 40;
+      const idealMax = isPLF ? 76 : 60;
+
+      let score = 100;
+      if (hfov > idealMax) score -= (hfov - idealMax) * 1.15;
+      else if (hfov < idealMin) score -= (idealMin - hfov) * 1.1;
+
+      const comfortTilt = (st.seatStyle === 'velvet_bed' || st.seatStyle === 'recliner') ? 22 : 16;
+      if (tiltDeg > comfortTilt) score -= (tiltDeg - comfortTilt) * 1.65;
+      else if (tiltDeg < -4) score -= Math.abs(tiltDeg + 4) * 0.8;
+
+      if (offAxisDeg > 10) score -= (offAxisDeg - 10) * 1.4;
+      score = Math.max(18, Math.min(99, Math.round(score)));
+
+      let verdict = 'Sangat Ideal';
+      let verdictColor = 'text-emerald-400';
+      let desc = `${seat.block}, baris ${seat.row}. Proporsi layar ${st.screenW}m penuh dan nyaman tanpa leher pegal.`;
+
+      if (tiltDeg > comfortTilt + 12) {
+        verdict = 'Terlalu Dekat • Dongak';
+        verdictColor = 'text-rose-400';
+        desc = `${seat.block}, baris depan (${seat.row}). Layar sangat besar memenuhi pandangan, leher cukup mendongak.`;
+      } else if (offAxisDeg > 23) {
+        verdict = 'Sudut Terlalu Samping';
+        verdictColor = 'text-amber-400';
+        desc = `${seat.block} (${seat.row}). Perspektif layar terlihat miring dari sisi ${sideLabel.toLowerCase()}.`;
+      } else if (score >= 88) {
+        verdict = `Sweet Spot ${st.shortName}`;
+        verdictColor = 'text-emerald-400';
+        desc = `${seat.block}, baris ${seat.row}. Keseimbangan terbaik antara imersi layar ${st.screenW}×${st.screenH}m dan kenyamanan leher.`;
+      } else if (score >= 74) {
+        verdict = 'Nyaman & Imersif';
+        verdictColor = 'text-sky-400';
+        desc = `${seat.block}, baris ${seat.row}. Pandangan menyeluruh ke layar dengan pengalaman audio optimal.`;
+      } else {
+        verdict = 'Cukup Nyaman';
+        verdictColor = 'text-amber-300';
+        desc = `${seat.block}, baris ${seat.row}. Tetap nyaman menonton meski sedikit di luar zona sweet spot utama.`;
+      }
+
+      return { dist, hfov, vfov, tiltDeg, offAxisDeg, sideLabel, score, verdict, verdictColor, desc };
+    }
+
+    // =========================================================================
+    // 7. RENDER UI: CHAIN TABS, STUDIO PILLS, 2D MAP & QUICK JUMPS
+    // =========================================================================
+    function renderStudioPills() {
+      const containerEl = document.getElementById('studio-pills');
+      containerEl.innerHTML = '';
+      CHAIN_STUDIOS[state.chain].forEach((sid) => {
+        const st = STUDIOS[sid];
+        const isActive = sid === state.studioId;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isActive
+          ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/60 shadow transition'
+          : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-950/90 text-slate-300 hover:text-white border border-slate-800 hover:border-slate-600 transition';
+        btn.textContent = st.shortName;
+        btn.addEventListener('click', () => switchStudio(sid));
+        containerEl.appendChild(btn);
+      });
+    }
+
+    function render2DMap() {
+      const st = activeStudio;
+      const seatMapEl = document.getElementById('seat-map-2d');
+      seatMapEl.innerHTML = '';
+      seatBtnById = {};
+
+      const totalCols = st.rows[st.rows.length - 1].pattern.replace(/\|/g, '').length;
+      const rawParts = st.rows[st.rows.length - 1].pattern.split('|');
+      const leftEnd = rawParts[0].length;
+      const midEnd = leftEnd + (rawParts[1] ? rawParts[1].length : 0);
+
+      // Scale seat buttons gracefully depending on studio width
+      const btnSize = totalCols >= 26 ? 10 : (totalCols >= 18 ? 14 : (totalCols >= 12 ? 18 : 24));
+      const gapPx = totalCols >= 26 ? 2 : 3;
+
+      st.rows.forEach((rowDef) => {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'flex items-center';
+        rowEl.style.gap = `${gapPx}px`;
+
+        const lblL = document.createElement('span');
+        lblL.className = 'w-4 text-[10px] font-bold text-slate-400 text-right pr-1 shrink-0';
+        lblL.textContent = rowDef.row;
+        rowEl.appendChild(lblL);
+
+        const clean = rowDef.pattern.replace(/\|/g, '');
+        let seatNum = 1;
+
+        for (let c = 0; c < clean.length; c++) {
+          if (rawParts.length === 3 && (c === leftEnd || c === midEnd)) {
+            const aisle = document.createElement('span');
+            aisle.style.width = totalCols >= 26 ? '8px' : '12px';
+            aisle.className = 'shrink-0';
+            rowEl.appendChild(aisle);
+          }
+
+          const ch = clean[c];
+          if (ch === '.') {
+            const sp = document.createElement('span');
+            sp.style.width = `${btnSize}px`;
+            sp.style.height = `${btnSize}px`;
+            sp.className = 'shrink-0';
+            rowEl.appendChild(sp);
+            continue;
+          }
+
+          const id = `${rowDef.row}${seatNum}`;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.seatId = id;
+          btn.style.width = `${btnSize}px`;
+          btn.style.height = `${btnSize}px`;
+          const isSpecial = st.specialType && ch === st.specialType.code;
+          btn.style.backgroundColor = isSpecial ? st.specialType.hex : st.primarySeatHex;
+          btn.title = `${id} (${isSpecial ? st.specialType.label : st.primaryLabel})`;
+          btn.className = 'seat-btn text-white';
+          if (btnSize >= 18) {
+            btn.style.fontSize = '8px';
+            btn.textContent = seatNum;
+          }
+          btn.addEventListener('click', () => selectSeat(id, true));
+          rowEl.appendChild(btn);
+          seatBtnById[id] = btn;
+          seatNum++;
+        }
+
+        const lblR = document.createElement('span');
+        lblR.className = 'w-4 text-[10px] font-bold text-slate-400 text-left pl-1 shrink-0';
+        lblR.textContent = rowDef.row;
+        rowEl.appendChild(lblR);
+
+        seatMapEl.appendChild(rowEl);
+      });
+
+      // Update Legend & Caption
+      const legendEl = document.getElementById('map-legend');
+      let legendHtml = `<span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:${st.primarySeatHex}"></span>${st.primaryLabel}</span>`;
+      if (st.specialType) {
+        legendHtml += `<span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:${st.specialType.hex}"></span>${st.specialType.label}</span>`;
+      }
+      legendHtml += `<span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#2563eb]"></span>Pilih</span>`;
+      legendEl.innerHTML = legendHtml;
+
+      document.getElementById('map-title').textContent = `Denah ${st.shortName} (${seats.length} Kursi)`;
+      document.getElementById('seat-count-hint').textContent = `Semua ${seats.length} kursi tersedia`;
+      document.getElementById('map-screen-caption').textContent = `LAYAR ${st.shortName.toUpperCase()} • ${st.screenW.toFixed(1)}m × ${st.screenH.toFixed(1)}m`;
+
+      const curveQ = Math.round(4 + st.curveDepth * 14);
+      document.getElementById('screen-curve-path').setAttribute('d', `M 10 4 Q 180 ${curveQ} 350 4`);
+    }
+
+    function renderQuickJumps() {
+      const containerEl = document.getElementById('quick-jump-container');
+      containerEl.innerHTML = '';
+
+      // Compute best sweet spot, front center, back center, side wing, and special seat if present
+      let bestSeat = seats[0], bestRank = -1e9;
+      seats.forEach((s) => {
+        const t = computeTelemetry(s);
+        // Prefer highest score, breaking ties by closest to centerline (x=0) and ideal HFOV
+        const rank = t.score * 100 - Math.abs(s.x) * 8 - Math.abs(t.tiltDeg - 10) * 1.2;
+        if (rank > bestRank) { bestRank = rank; bestSeat = s; }
+      });
+
+      const frontRow = seatsByRow[activeStudio.rows[activeStudio.rows.length - 1].row];
+      const frontMid = frontRow[Math.floor(frontRow.length / 2)];
+      const backRow = seatsByRow[activeStudio.rows[0].row];
+      const backMid = backRow[Math.floor(backRow.length / 2)];
+      const midRow = seatsByRow[activeStudio.rows[Math.floor(activeStudio.rows.length * 0.5)].row];
+      const sideSeat = midRow[0];
+
+      const presets = [
+        { id: bestSeat.id, label: `${bestSeat.id} (Sweet Spot)`, accent: true },
+        { id: frontMid.id, label: `${frontMid.id} (Depan Tengah)` },
+        { id: backMid.id, label: `${backMid.id} (Belakang)` },
+        { id: sideSeat.id, label: `${sideSeat.id} (Sayap Kiri)` }
+      ];
+
+      if (activeStudio.specialType) {
+        const sp = seats.find((s) => s.status === activeStudio.specialType.code);
+        if (sp) presets.splice(1, 0, { id: sp.id, label: `${sp.id} (${activeStudio.specialType.label})`, special: true });
+      }
+
+      presets.forEach((p) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = p.accent
+          ? 'px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[11px] font-semibold text-amber-200 transition'
+          : p.special
+            ? 'px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[11px] font-semibold text-emerald-200 transition'
+            : 'px-2 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition';
+        btn.textContent = p.label;
+        btn.addEventListener('click', () => {
+          selectSeat(p.id, true);
+          if (window.innerWidth < 1024 && state.panelOpen) toggleSidePanel();
+        });
+        containerEl.appendChild(btn);
+      });
+
+      return bestSeat.id;
+    }
+
+    function switchStudio(studioId) {
+      if (!STUDIOS[studioId]) return;
+      state.studioId = studioId;
+      state.chain = STUDIOS[studioId].chain;
+
+      // Update chain tabs active styling
+      document.querySelectorAll('.chain-tab').forEach((tab) => {
+        const active = tab.dataset.chain === state.chain;
+        tab.className = active
+          ? 'chain-tab py-1.5 rounded-md text-xs font-bold transition-all bg-blue-600 text-white shadow'
+          : 'chain-tab py-1.5 rounded-md text-xs font-bold transition-all text-slate-400 hover:text-white';
+      });
+
+      renderStudioPills();
+      buildAuditorium(STUDIOS[studioId]);
+      render2DMap();
+      const sweetSpotId = renderQuickJumps();
+
+      // Header & Specs update
+      const st = activeStudio;
+      document.getElementById('header-title').textContent = `${st.chainName} — ${st.name}`;
+      const quickSel = document.getElementById('hud-quick-studio');
+      if (quickSel) quickSel.value = studioId;
+      document.getElementById('header-screen-badge').textContent = st.badgeText;
+      document.getElementById('spec-title').textContent = `Spesifikasi ${st.chainName} ${st.shortName}`;
+      document.getElementById('spec-body').textContent = st.specDesc;
+      document.getElementById('metric-screen-label').textContent = `Evaluasi Ergonomi (Layar ${st.screenW.toFixed(1)}m × ${st.screenH.toFixed(1)}m)`;
+
+      const specialTag = document.getElementById('hud-special-tag');
+      if (st.isScreenX) {
+        specialTag.textContent = '270° ScreenX Aktif (Toleh Kiri/Kanan)';
+        specialTag.classList.remove('hidden');
+      } else if (st.seatStyle === 'velvet_bed') {
+        specialTag.textContent = 'Mode Sofa Bed Rebahan';
+        specialTag.classList.remove('hidden');
+      } else if (st.seatStyle === 'motion4dx') {
+        specialTag.textContent = '4DX Motion Pod';
+        specialTag.classList.remove('hidden');
+      } else {
+        specialTag.classList.add('hidden');
+      }
+
+      // Select sweet spot (or F13 for Macro XE)
+      const targetSeat = (studioId === 'cinepolis_macroxe' && seatById['F13']) ? 'F13' : sweetSpotId;
+      state.selectedSeatId = targetSeat;
+      selectSeat(targetSeat, true);
+
+      // Snap camera cleanly on studio change
+      const cam = getDesiredCamera();
+      state.camCurrentPos.copy(cam.pos);
+      state.camCurrentLook.copy(cam.lookAt);
+    }
+
+    // =========================================================================
+    // 8. SEAT SELECTION & CAMERA CONTROLS
+    // =========================================================================
+    function getDesiredCamera() {
+      const seat = seatById[state.selectedSeatId] || seats[0];
+      const screenCenterY = activeStudio.screenBottomY + activeStudio.screenH / 2;
+
+      if (state.viewMode === 'pov') {
+        const pos = new THREE.Vector3(seat.x, seat.eyeY, seat.z - 0.05);
+        const baseDir = new THREE.Vector3(0 - pos.x, screenCenterY - pos.y, 0 - pos.z).normalize();
+        const baseYaw = Math.atan2(baseDir.x, baseDir.z);
+        const basePitch = Math.asin(Math.max(-0.99, Math.min(0.99, baseDir.y)));
+
+        const yaw = baseYaw + state.povYawOffset;
+        const pitch = Math.max(-1.05, Math.min(1.15, basePitch + state.povPitchOffset));
+
+        const lookDir = new THREE.Vector3(
+          Math.cos(pitch) * Math.sin(yaw),
+          Math.sin(pitch),
+          Math.cos(pitch) * Math.cos(yaw)
+        );
+        return { pos, lookAt: pos.clone().add(lookDir.multiplyScalar(12)) };
+      } else {
+        const sinPhi = Math.sin(state.orbitPhi);
+        const pos = new THREE.Vector3(
+          state.orbitTarget.x + state.orbitRadius * sinPhi * Math.sin(state.orbitTheta),
+          state.orbitTarget.y + state.orbitRadius * Math.cos(state.orbitPhi),
+          state.orbitTarget.z + state.orbitRadius * sinPhi * Math.cos(state.orbitTheta)
+        );
+        return { pos, lookAt: state.orbitTarget.clone() };
+      }
+    }
+
+    function selectSeat(seatId, snapLook = false) {
+      if (!seatById[seatId]) return;
+
+      const prev = seatById[state.selectedSeatId];
+      if (prev && prev.parts) {
+        const origMat = currentSeatMaterials[prev.status] || currentSeatMaterials.V;
+        prev.parts.forEach((p) => { p.material = origMat; });
+        if (seatBtnById[prev.id]) seatBtnById[prev.id].classList.remove('seat-selected');
+      }
+
+      state.selectedSeatId = seatId;
+      if (snapLook) {
+        state.povYawOffset = 0;
+        state.povPitchOffset = 0;
+      }
+
+      const seat = seatById[seatId];
+      seat.parts.forEach((p) => { p.material = currentSeatMaterials.SEL; });
+      if (seatBtnById[seat.id]) seatBtnById[seat.id].classList.add('seat-selected');
+
+      beaconMesh.position.set(seat.x, seat.floorY + 1.55, seat.z);
+
+      const st = activeStudio;
+      const isSpecial = st.specialType && seat.status === st.specialType.code;
+      const labelType = isSpecial ? `${st.specialType.label} • Tersedia` : `${st.primaryLabel} • Tersedia`;
+      const dotHex = isSpecial ? st.specialType.hex : st.primarySeatHex;
+
+      const t = computeTelemetry(seat);
+
+      document.getElementById('hud-seat-id').textContent = seat.id;
+      document.getElementById('hud-seat-dot').style.backgroundColor = dotHex;
+      document.getElementById('hud-seat-type').textContent = labelType;
+      document.getElementById('hud-verdict').textContent = t.verdict;
+      document.getElementById('hud-verdict').className = `hidden sm:inline text-[11px] font-semibold ${t.verdictColor}`;
+
+      document.getElementById('panel-seat-id').textContent = `Kursi ${seat.id}`;
+      const badgeEl = document.getElementById('panel-seat-badge');
+      badgeEl.textContent = labelType;
+      badgeEl.style.backgroundColor = `${dotHex}33`;
+      badgeEl.style.borderColor = `${dotHex}88`;
+      badgeEl.style.color = '#f8fafc';
+      document.getElementById('panel-seat-desc').textContent = t.desc;
+
+      const scoreEl = document.getElementById('panel-score');
+      scoreEl.innerHTML = `${t.score}<span class="text-xs text-slate-500 font-semibold">/100</span>`;
+      scoreEl.className = `text-xl font-extrabold leading-tight ${t.score >= 82 ? 'text-emerald-400' : t.score >= 62 ? 'text-amber-300' : 'text-rose-400'}`;
+
+      document.getElementById('metric-dist').textContent = `${t.dist.toFixed(1)} m`;
+      document.getElementById('metric-hfov').textContent = `${Math.round(t.hfov)}°`;
+      document.getElementById('metric-tilt').textContent = `${t.tiltDeg >= 0 ? '+' : ''}${Math.round(t.tiltDeg)}°`;
+      document.getElementById('metric-offset').textContent = t.sideLabel === 'Tengah' ? '0° Tengah' : `${Math.round(t.offAxisDeg)}° ${t.sideLabel}`;
+      document.getElementById('metric-vfov').textContent = `VFOV: ${Math.round(t.vfov)}°`;
+
+      const bar = document.getElementById('score-bar');
+      bar.style.width = `${t.score}%`;
+      bar.className = `h-full rounded-full transition-all duration-300 ${
+        t.score >= 82
+          ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
+          : t.score >= 62
+            ? 'bg-gradient-to-r from-amber-500 to-yellow-400'
+            : 'bg-gradient-to-r from-rose-500 to-orange-400'
+      }`;
+    }
+
+    function setViewMode(mode) {
+      state.viewMode = mode;
+      const btnPov = document.getElementById('btn-mode-pov');
+      const btnOrbit = document.getElementById('btn-mode-orbit');
+      const hint = document.getElementById('cam-hint');
+
+      if (mode === 'pov') {
+        btnPov.className = 'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all bg-blue-600 text-white shadow';
+        btnOrbit.className = 'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all text-slate-300 hover:text-white';
+        beaconMesh.visible = false;
+        hint.innerHTML = '<i data-lucide="move" class="w-3.5 h-3.5 text-slate-500"></i><span>Seret untuk menoleh • Panah <kbd class="px-1 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px]">↑↓←→</kbd> pindah kursi</span>';
+      } else {
+        btnOrbit.className = 'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all bg-blue-600 text-white shadow';
+        btnPov.className = 'px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all text-slate-300 hover:text-white';
+        beaconMesh.visible = true;
+        hint.innerHTML = '<i data-lucide="orbit" class="w-3.5 h-3.5 text-slate-500"></i><span>Seret putar 3D • Scroll zoom • Klik kursi di 3D untuk POV</span>';
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function toggleLights() {
+      state.lightsOn = !state.lightsOn;
+      document.getElementById('lights-label').textContent = state.lightsOn ? 'Terang' : 'Gelap';
+      ambientLight.intensity = state.lightsOn ? 1.18 : 0.44;
+      houseLight1.intensity = state.lightsOn ? 1.3 : 0.0;
+      houseLight2.intensity = state.lightsOn ? 1.2 : 0.0;
+      scene.fog.density = state.lightsOn ? 0.004 : 0.011;
+    }
+
+    function setScreenMode(val) {
+      state.screenMode = val;
+      document.getElementById('select-screen-mode').value = val;
+      document.getElementById('select-screen-mode-mobile').value = val;
+    }
+
+    function toggleSidePanel() {
+      state.panelOpen = !state.panelOpen;
+      const panel = document.getElementById('side-panel');
+      if (state.panelOpen) {
+        panel.classList.remove('translate-x-full', 'lg:hidden');
+        panel.classList.add('translate-x-0');
+      } else {
+        panel.classList.add('translate-x-full', 'lg:hidden');
+        panel.classList.remove('translate-x-0');
+      }
+      setTimeout(handleResize, 220);
+    }
+
+    // =========================================================================
+    // 9. POINTER & KEYBOARD EVENTS
+    // =========================================================================
+    let isDragging = false;
+    let pointerDownX = 0, pointerDownY = 0;
+    let lastX = 0, lastY = 0;
+    const raycaster = new THREE.Raycaster();
+    const mouseNDC = new THREE.Vector2();
+    const hoverTooltip = document.getElementById('hover-tooltip');
+
+    container.addEventListener('pointerdown', (e) => {
+      isDragging = true;
+      pointerDownX = lastX = e.clientX;
+      pointerDownY = lastY = e.clientY;
+      container.setPointerCapture(e.pointerId);
+    });
+
+    container.addEventListener('pointermove', (e) => {
+      const rect = container.getBoundingClientRect();
+      if (isDragging) {
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+
+        if (state.viewMode === 'pov') {
+          const maxYaw = activeStudio.isScreenX ? 1.95 : 1.35;
+          state.povYawOffset = Math.max(-maxYaw, Math.min(maxYaw, state.povYawOffset - dx * 0.0045));
+          state.povPitchOffset = Math.max(-0.75, Math.min(0.85, state.povPitchOffset + dy * 0.004));
+        } else {
+          state.orbitTheta -= dx * 0.006;
+          state.orbitPhi = Math.max(0.28, Math.min(1.42, state.orbitPhi - dy * 0.005));
+        }
+        hoverTooltip.classList.add('hidden');
+        return;
+      }
+
+      if (state.viewMode === 'orbit') {
+        mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        mouseNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(mouseNDC, camera);
+        const hits = raycaster.intersectObjects(seatMeshes, false);
+        if (hits.length > 0 && hits[0].object.userData.seatId) {
+          const sid = hits[0].object.userData.seatId;
+          hoverTooltip.textContent = `Kursi ${sid} • ${activeStudio.shortName} (Klik untuk POV)`;
+          hoverTooltip.style.left = `${e.clientX + 12}px`;
+          hoverTooltip.style.top = `${e.clientY - 28}px`;
+          hoverTooltip.classList.remove('hidden');
+          container.style.cursor = 'pointer';
+        } else {
+          hoverTooltip.classList.add('hidden');
+          container.style.cursor = 'grab';
+        }
+      } else {
+        hoverTooltip.classList.add('hidden');
+      }
+    });
+
+    container.addEventListener('pointerup', (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+      const moved = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
+      if (moved < 6 && state.viewMode === 'orbit') {
+        const rect = container.getBoundingClientRect();
+        mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        mouseNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(mouseNDC, camera);
+        const hits = raycaster.intersectObjects(seatMeshes, false);
+        if (hits.length > 0 && hits[0].object.userData.seatId) {
+          selectSeat(hits[0].object.userData.seatId, true);
+          setViewMode('pov');
+        }
+      }
+    });
+
+    container.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (state.viewMode === 'orbit') {
+        state.orbitRadius = Math.max(10, Math.min(44, state.orbitRadius + e.deltaY * 0.022));
+      } else {
+        const nextFov = Math.max(45, Math.min(88, Math.round(state.fov + e.deltaY * 0.03)));
+        state.fov = nextFov;
+        camera.fov = nextFov;
+        camera.updateProjectionMatrix();
+        document.getElementById('slider-fov').value = nextFov;
+        document.getElementById('fov-value').textContent = `${nextFov}°`;
+      }
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+      const cur = seatById[state.selectedSeatId];
+      if (!cur) return;
+
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const rowList = seatsByRow[cur.row];
+        const idx = rowList.findIndex((s) => s.id === cur.id);
+        const nextIdx = e.key === 'ArrowLeft' ? idx - 1 : idx + 1;
+        if (nextIdx >= 0 && nextIdx < rowList.length) selectSeat(rowList[nextIdx].id, false);
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const targetRowIdx = e.key === 'ArrowUp' ? cur.rowIdx + 1 : cur.rowIdx - 1;
+        if (targetRowIdx >= 0 && targetRowIdx < activeStudio.rows.length) {
+          const targetRowSeats = seatsByRow[activeStudio.rows[targetRowIdx].row];
+          let best = targetRowSeats[0], minDx = Math.abs(best.x - cur.x);
+          targetRowSeats.forEach((s) => {
+            const d = Math.abs(s.x - cur.x);
+            if (d < minDx) { minDx = d; best = s; }
+          });
+          selectSeat(best.id, false);
+        }
+      } else if (e.key.toLowerCase() === 'v') {
+        setViewMode(state.viewMode === 'pov' ? 'orbit' : 'pov');
+      } else if (e.key.toLowerCase() === 'l') {
+        toggleLights();
+      }
+    });
+
+    // Wire UI buttons
+    document.querySelectorAll('.chain-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const ch = tab.dataset.chain;
+        if (ch !== state.chain) {
+          switchStudio(CHAIN_STUDIOS[ch][0]);
+        }
+      });
+    });
+
+    document.getElementById('btn-mode-pov').addEventListener('click', () => setViewMode('pov'));
+    document.getElementById('btn-mode-orbit').addEventListener('click', () => setViewMode('orbit'));
+    document.getElementById('btn-lights').addEventListener('click', toggleLights);
+    document.getElementById('btn-toggle-panel').addEventListener('click', toggleSidePanel);
+
+    document.getElementById('btn-reset-cam').addEventListener('click', () => {
+      if (state.viewMode === 'pov') {
+        state.povYawOffset = 0;
+        state.povPitchOffset = 0;
+      } else {
+        state.orbitTheta = 0.42;
+        state.orbitPhi = 1.12;
+      }
+    });
+
+    document.getElementById('hud-quick-studio').addEventListener('change', (e) => switchStudio(e.target.value));
+    document.getElementById('select-screen-mode').addEventListener('change', (e) => setScreenMode(e.target.value));
+    document.getElementById('select-screen-mode-mobile').addEventListener('change', (e) => setScreenMode(e.target.value));
+
+    document.getElementById('slider-fov').addEventListener('input', (e) => {
+      state.fov = Number(e.target.value);
+      camera.fov = state.fov;
+      camera.updateProjectionMatrix();
+      document.getElementById('fov-value').textContent = `${state.fov}°`;
+    });
+
+    function handleResize() {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', handleResize);
+
+    // =========================================================================
+    // 10. INITIALIZE & ANIMATION LOOP
+    // =========================================================================
+    if (window.innerWidth < 1024) {
+      const panel = document.getElementById('side-panel');
+      panel.classList.add('translate-x-full');
+      panel.classList.remove('translate-x-0');
+      state.panelOpen = false;
+    }
+
+    switchStudio('cinepolis_macroxe');
+    setViewMode('pov');
+    if (window.lucide) lucide.createIcons();
+
+    let lastScreenDraw = 0;
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+
+      if (elapsed - lastScreenDraw > 0.033) {
+        drawCinemaScreen(elapsed);
+        screenTexture.needsUpdate = true;
+        if (activeStudio.isScreenX) sideTexture.needsUpdate = true;
+        lastScreenDraw = elapsed;
+        screenBounceLight.intensity = 1.25 + 0.14 * Math.sin(elapsed * 1.4);
+      }
+
+      const desired = getDesiredCamera();
+      const lerpFactor = state.viewMode === 'pov' ? 0.16 : 0.12;
+      state.camCurrentPos.lerp(desired.pos, lerpFactor);
+      state.camCurrentLook.lerp(desired.lookAt, lerpFactor);
+      camera.position.copy(state.camCurrentPos);
+      camera.lookAt(state.camCurrentLook);
+
+      if (beaconMesh.visible) {
+        const s = 1.0 + 0.15 * Math.sin(elapsed * 4.0);
+        beaconMesh.scale.set(s, s, 1);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
